@@ -2,6 +2,7 @@ package gabagool
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/internal"
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/ui"
 	"github.com/veandco/go-sdl2/sdl"
+	uatomic "go.uber.org/atomic"
 )
 
 type processHarness struct {
@@ -325,5 +327,38 @@ func TestProcessFillsBackgroundColor(t *testing.T) {
 	root.Draw(internal.NewDrawer(renderer))
 	if got := readPixel(t, renderer, 1, 1); got.R != blue.R || got.G != blue.G || got.B != blue.B || got.A != 255 {
 		t.Fatalf("corner pixel %v, want opaque %v", got, blue)
+	}
+}
+
+func TestProcessShowsTheLiveMessageOnceSet(t *testing.T) {
+	live := uatomic.NewString("")
+	h := newProcessHarness(t, ProcessMessageOptions{Message: live})
+	h.s.Tick(testFrame)
+	if h.s.Message.Text != "Working" {
+		t.Fatalf("before the live message: %q", h.s.Message.Text)
+	}
+	live.Store("Importing 2 of 5")
+	h.s.Tick(testFrame)
+	if h.s.Message.Text != "Importing 2 of 5" {
+		t.Fatalf("after the live message: %q", h.s.Message.Text)
+	}
+	h.release <- processReply{}
+}
+
+func TestProcessBarStaysBelowAWrappedLiveMessage(t *testing.T) {
+	useRunWindow(t)
+	live := uatomic.NewString(strings.Repeat("a long live message that wraps ", 6))
+	s := NewProcessScreen("Working", ProcessMessageOptions{ShowProgressBar: true, Message: live}, func() (int, error) { return 0, nil })
+	defer s.Close()
+	s.presented, s.started = true, true // keep fn from running
+	s.Tick(testFrame)
+	root := s.Root()
+	root.Layout(sdl.FRect{W: 640, H: 480})
+	msg, bar := s.Message.Bounds(), s.bar.rect
+	if lines := len(s.Message.Lines(msg.W)); lines < 2 {
+		t.Fatalf("message on %d line, want it wrapped", lines)
+	}
+	if msg.Y+msg.H > bar.Y {
+		t.Fatalf("message %+v overlaps bar %+v", msg, bar)
 	}
 }

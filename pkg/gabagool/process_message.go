@@ -24,9 +24,12 @@ type ProcessMessageOptions struct {
 	BackgroundColor     sdl.Color
 	ShowProgressBar     bool
 	Progress            *atomic.Float64
-	ProcessInput        bool
-	CancelButton        constants.VirtualButton // If set, pressing this button exits with ErrCancelled
-	FooterHelpItems     []FooterHelpItem        // Button hints shown in footer
+	// Message, when set and not empty, replaces the message argument and is
+	// read every frame, so the text can follow the work ("Importing 2 of 5").
+	Message         *atomic.String
+	ProcessInput    bool
+	CancelButton    constants.VirtualButton // If set, pressing this button exits with ErrCancelled
+	FooterHelpItems []FooterHelpItem        // Button hints shown in footer
 }
 
 // ProcessMessage displays a message while executing a function asynchronously.

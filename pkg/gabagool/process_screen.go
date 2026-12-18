@@ -11,6 +11,7 @@ import (
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/internal"
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/ui"
 	"github.com/veandco/go-sdl2/sdl"
+	uatomic "go.uber.org/atomic"
 )
 
 const (
@@ -27,6 +28,8 @@ type ProcessScreen[T any] struct {
 	Progress *ui.ProgressBar
 	Footer   *ui.Footer
 
+	message    string
+	live       *uatomic.String
 	fn         func() (T, error)
 	results    chan processResult[T]
 	presented  bool
@@ -46,6 +49,8 @@ type ProcessScreen[T any] struct {
 func NewProcessScreen[T any](message string, options ProcessMessageOptions, fn func() (T, error)) *ProcessScreen[T] {
 	s := &ProcessScreen[T]{
 		Message: ui.NewText(message, internal.Fonts.SmallFont, internal.GetTheme().TextColor),
+		message: message,
+		live:    options.Message,
 		fn:      fn,
 		results: make(chan processResult[T], 1),
 		cancel:  options.CancelButton,
@@ -135,6 +140,7 @@ func (s *ProcessScreen[T]) Root() ui.Component {
 }
 
 func (s *ProcessScreen[T]) Tick(dt time.Duration) Outcome {
+	s.Message.Text = s.currentMessage()
 	if !s.presented {
 		s.presented = true
 		return Outcome{}
@@ -151,6 +157,17 @@ func (s *ProcessScreen[T]) Tick(dt time.Duration) Outcome {
 		return Outcome{Done: true}
 	}
 	return Outcome{}
+}
+
+// currentMessage is the live message when one is set, else the message the
+// screen opened with.
+func (s *ProcessScreen[T]) currentMessage() string {
+	if s.live != nil {
+		if live := s.live.Load(); live != "" {
+			return live
+		}
+	}
+	return s.message
 }
 
 func (s *ProcessScreen[T]) poll() {
