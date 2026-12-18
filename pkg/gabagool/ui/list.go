@@ -60,6 +60,12 @@ func NewList(state *ListState, font *ttf.Font) *List {
 	}
 }
 
+// Snap moves the pill and scroll to the cursor on the next update instead
+// of sliding there, for a list whose rows were replaced.
+func (l *List) Snap() {
+	l.snapNext = true
+}
+
 func (l *List) OnSelect(fn func(i int, item *MenuItem)) {
 	l.onSelect = fn
 }

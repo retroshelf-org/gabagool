@@ -43,6 +43,26 @@ func NewListState(items []MenuItem, selected, visibleStart int, multiSelect bool
 	}
 }
 
+// SetItems shows items in place of the list's, with the cursor on selected
+// (clamped to them) and the view scrolled only as far as it must be to
+// show it. Chosen rows are the items marked Selected.
+func (s *ListState) SetItems(items []MenuItem, selected int) {
+	s.Items = items
+	s.Chosen = make(map[int]bool)
+	for i := range items {
+		if items[i].Selected {
+			s.Chosen[i] = true
+		}
+	}
+	s.Selected = max(0, min(selected, len(items)-1))
+	s.VisibleStart = max(0, min(s.VisibleStart, len(items)-1))
+	if len(items) > 0 {
+		s.scrollTo(s.Selected)
+		s.updateSelectionState()
+	}
+	s.record(JumpNone)
+}
+
 func (s *ListState) chosen() map[int]bool {
 	if s.Chosen == nil {
 		s.Chosen = make(map[int]bool)

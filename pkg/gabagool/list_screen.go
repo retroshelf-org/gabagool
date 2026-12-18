@@ -1,6 +1,7 @@
 package gabagool
 
 import (
+	"reflect"
 	"time"
 
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
@@ -163,8 +164,52 @@ func (s *ListScreen) syncFocused() {
 }
 
 func (s *ListScreen) Tick(dt time.Duration) Outcome {
+	s.refresh()
 	s.syncFocused()
 	return Outcome{}
+}
+
+// refresh shows the caller's update, if there is one, keeping the cursor
+// on the item it was on.
+func (s *ListScreen) refresh() {
+	if s.Options.Refresh == nil {
+		return
+	}
+	update, changed := s.Options.Refresh()
+	if !changed {
+		return
+	}
+	st := s.state()
+	selected := st.Selected
+	if selected >= 0 && selected < len(st.Items) {
+		if found := sameItemIndex(update.Items, st.Items[selected]); found >= 0 {
+			selected = found
+		}
+	}
+	s.applyUpdate(update, selected)
+}
+
+// applyUpdate shows an update's items and footer, the cursor on selected.
+func (s *ListScreen) applyUpdate(update ListUpdate, selected int) {
+	s.Options.Items = update.Items
+	s.Options.FooterHelpItems = update.FooterHelpItems
+	s.Footer.CenterSingle = len(update.FooterHelpItems) == 1
+	s.state().SetItems(update.Items, selected)
+}
+
+// sameItemIndex finds the item that is the one want was: the same Metadata
+// when it has some, else the same text.
+func sameItemIndex(items []MenuItem, want MenuItem) int {
+	for i, item := range items {
+		if want.Metadata != nil {
+			if reflect.DeepEqual(item.Metadata, want.Metadata) {
+				return i
+			}
+		} else if item.Text == want.Text {
+			return i
+		}
+	}
+	return -1
 }
 
 func (s *ListScreen) Result() (*ListResult, error) {

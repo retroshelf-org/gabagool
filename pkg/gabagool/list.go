@@ -55,10 +55,23 @@ type ListOptions struct {
 	EmptyMessage      string    // Message shown when Items is empty
 	EmptyMessageColor sdl.Color // Color for empty message
 
+	// Refresh, when set, is called once a frame on the UI goroutine. When it
+	// reports a change, its items and footer replace the list's, keeping
+	// the cursor on the same item (matched by Metadata, else by Text).
+	// Publish from another goroutine through something like an
+	// atomic.Value and load it here.
+	Refresh func() (ListUpdate, bool)
+
 	OnSelect  func(index int, item *MenuItem) // Called when selection changes
 	OnReorder func(from, to int)              // Called when items are reordered
 	OnL1      func(selectedIndex int) int     // Custom handler for L1 button
 	OnR1      func(selectedIndex int) int     // Custom handler for R1 button
+}
+
+// ListUpdate is what a list shows after a Refresh.
+type ListUpdate struct {
+	Items           []MenuItem
+	FooterHelpItems []FooterHelpItem
 }
 
 // DefaultListOptions returns a ListOptions with sensible defaults for the given title and items.
