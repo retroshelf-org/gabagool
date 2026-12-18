@@ -19,6 +19,7 @@ type ListScreen struct {
 	Footer    *ui.Footer
 
 	header      *listHeaderView
+	tabs        *listTabsView
 	help        *helpOverlay
 	showingHelp bool
 	swallowed   map[constants.VirtualButton]bool
@@ -81,6 +82,7 @@ func NewListScreen(opts ListOptions) *ListScreen {
 	}
 	s.header = newListHeaderView()
 	s.header.show(opts.Header)
+	s.tabs = &listTabsView{screen: s}
 	s.background = &listBackground{screen: s}
 	s.footerSlot = &footerSlot{screen: s}
 	s.swallowed = make(map[constants.VirtualButton]bool)
@@ -126,13 +128,21 @@ func (s *ListScreen) Root() ui.Component {
 	return ui.Layers(layers...)
 }
 
-// body is the rows, with the header above them when there is one.
+// body is the rows, with the header and the tab strip above them when
+// the list has them.
 func (s *ListScreen) body() ui.Component {
 	rows := ui.Split(s.List, s.side(), 1.0/3)
-	if s.Options.Header == nil {
+	var above []ui.Component
+	if s.Options.Header != nil {
+		above = append(above, s.header)
+	}
+	if len(s.Options.Tabs) > 0 {
+		above = append(above, s.tabs)
+	}
+	if len(above) == 0 {
 		return rows
 	}
-	return ui.Column(ui.T().SpaceM, s.header, ui.Grow(rows))
+	return ui.Column(ui.T().SpaceM, append(above, ui.Grow(rows))...)
 }
 
 func (s *ListScreen) side() ui.Component {
@@ -201,13 +211,16 @@ func (s *ListScreen) refresh() {
 	s.applyUpdate(update, selected)
 }
 
-// applyUpdate shows an update's items, footer and header, the cursor on
-// selected.
+// applyUpdate shows an update's items, footer, header and tabs, the cursor
+// on selected.
 func (s *ListScreen) applyUpdate(update ListUpdate, selected int) {
 	s.Options.Items = update.Items
 	s.Options.FooterHelpItems = update.FooterHelpItems
 	s.Options.Header = update.Header
 	s.header.show(update.Header)
+	if update.Tabs != nil {
+		s.Options.Tabs, s.Options.SelectedTab = update.Tabs, update.SelectedTab
+	}
 	s.Footer.CenterSingle = len(update.FooterHelpItems) == 1
 	s.state().SetItems(update.Items, selected)
 }
@@ -277,6 +290,10 @@ func (s *ListScreen) HandleInput(ev ui.Event) Outcome {
 
 	if st.Reorder && !isDirection(ev.Button) {
 		st.Reorder = false
+		return Outcome{}
+	}
+
+	if s.switchTab(ev) {
 		return Outcome{}
 	}
 

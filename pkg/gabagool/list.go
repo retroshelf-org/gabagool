@@ -65,6 +65,14 @@ type ListOptions struct {
 	// atomic.Value and load it here.
 	Refresh func() (ListUpdate, bool)
 
+	// Tabs, when set, draw as a strip between the header and the items.
+	// L1/R1 and left/right move between them (instead of paging) when
+	// OnTabChange is set, which gives the tab's items, footer and header;
+	// the list shows them in place. SelectedTab is the tab shown.
+	Tabs        []ListTab
+	SelectedTab int
+	OnTabChange func(tab int) ListUpdate
+
 	OnSelect  func(index int, item *MenuItem) // Called when selection changes
 	OnReorder func(from, to int)              // Called when items are reordered
 	OnL1      func(selectedIndex int) int     // Custom handler for L1 button
@@ -76,6 +84,9 @@ type ListUpdate struct {
 	Items           []MenuItem
 	FooterHelpItems []FooterHelpItem
 	Header          *ListHeader
+	// Tabs and SelectedTab replace the list's when Tabs is set.
+	Tabs        []ListTab
+	SelectedTab int
 }
 
 // DefaultListOptions returns a ListOptions with sensible defaults for the given title and items.
