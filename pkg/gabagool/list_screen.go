@@ -18,6 +18,7 @@ type ListScreen struct {
 	Side      ui.Component
 	Footer    *ui.Footer
 
+	header      *listHeaderView
 	help        *helpOverlay
 	showingHelp bool
 	swallowed   map[constants.VirtualButton]bool
@@ -78,6 +79,8 @@ func NewListScreen(opts ListOptions) *ListScreen {
 			Action:   ListActionSelected,
 		},
 	}
+	s.header = newListHeaderView()
+	s.header.show(opts.Header)
 	s.background = &listBackground{screen: s}
 	s.footerSlot = &footerSlot{screen: s}
 	s.swallowed = make(map[constants.VirtualButton]bool)
@@ -109,7 +112,7 @@ func (s *ListScreen) Root() ui.Component {
 	content := ui.Column(t.FooterGap,
 		ui.Grow(ui.Column(spacing,
 			ui.Row(t.SpaceM, ui.Grow(rowAligned(s.Title)), s.StatusBar),
-			ui.Grow(ui.Split(s.List, s.side(), 1.0/3)),
+			ui.Grow(s.body()),
 		)),
 		s.footerSlot,
 	)
@@ -121,6 +124,15 @@ func (s *ListScreen) Root() ui.Component {
 		layers = append(layers, s.help)
 	}
 	return ui.Layers(layers...)
+}
+
+// body is the rows, with the header above them when there is one.
+func (s *ListScreen) body() ui.Component {
+	rows := ui.Split(s.List, s.side(), 1.0/3)
+	if s.Options.Header == nil {
+		return rows
+	}
+	return ui.Column(ui.T().SpaceM, s.header, ui.Grow(rows))
 }
 
 func (s *ListScreen) side() ui.Component {
@@ -189,10 +201,13 @@ func (s *ListScreen) refresh() {
 	s.applyUpdate(update, selected)
 }
 
-// applyUpdate shows an update's items and footer, the cursor on selected.
+// applyUpdate shows an update's items, footer and header, the cursor on
+// selected.
 func (s *ListScreen) applyUpdate(update ListUpdate, selected int) {
 	s.Options.Items = update.Items
 	s.Options.FooterHelpItems = update.FooterHelpItems
+	s.Options.Header = update.Header
+	s.header.show(update.Header)
 	s.Footer.CenterSingle = len(update.FooterHelpItems) == 1
 	s.state().SetItems(update.Items, selected)
 }

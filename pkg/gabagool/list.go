@@ -55,8 +55,11 @@ type ListOptions struct {
 	EmptyMessage      string    // Message shown when Items is empty
 	EmptyMessageColor sdl.Color // Color for empty message
 
+	// Header, when set, is a status block between the title and the items.
+	Header *ListHeader
+
 	// Refresh, when set, is called once a frame on the UI goroutine. When it
-	// reports a change, its items and footer replace the list's, keeping
+	// reports a change, its items, footer and header replace the list's, keeping
 	// the cursor on the same item (matched by Metadata, else by Text).
 	// Publish from another goroutine through something like an
 	// atomic.Value and load it here.
@@ -72,6 +75,7 @@ type ListOptions struct {
 type ListUpdate struct {
 	Items           []MenuItem
 	FooterHelpItems []FooterHelpItem
+	Header          *ListHeader
 }
 
 // DefaultListOptions returns a ListOptions with sensible defaults for the given title and items.
