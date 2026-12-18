@@ -361,6 +361,9 @@ func (b *detailBody) Draw(d *ui.Drawer) { b.screen.scroll.Draw(d) }
 type screenBackground struct {
 	show  bool
 	color sdl.Color
+	// image, when set, covers the screen in place of the theme
+	// background and the color.
+	image *sdl.Texture
 	rect  sdl.FRect
 }
 
@@ -371,6 +374,10 @@ func (b *screenBackground) Layout(r sdl.FRect) { b.rect = roundRect(r) }
 func (b *screenBackground) Update(dt time.Duration) {}
 
 func (b *screenBackground) Draw(d *ui.Drawer) {
+	if b.image != nil {
+		d.Copy(b.image, nil, b.rect)
+		return
+	}
 	if w := internal.GetWindow(); b.show && w != nil && w.Background != nil {
 		d.Copy(w.Background, nil, b.rect)
 		return

@@ -88,6 +88,11 @@ func NewProcessScreen[T any](message string, options ProcessMessageOptions, fn f
 	}
 	if window != nil {
 		s.image = loadProcessImage(window, options)
+		if len(options.BackgroundImageBytes) > 0 {
+			if tex, err := loadImageTexture(window.Renderer, options.BackgroundImageBytes, window.GetWidth(), window.GetHeight()); err == nil {
+				s.background.image = tex
+			}
+		}
 	}
 	return s
 }
@@ -208,6 +213,10 @@ func (s *ProcessScreen[T]) finish(err error) (T, error) {
 func (s *ProcessScreen[T]) Close() {
 	if s.image != nil {
 		s.image.Close()
+	}
+	if s.background.image != nil {
+		s.background.image.Destroy()
+		s.background.image = nil
 	}
 }
 

@@ -22,8 +22,12 @@ type ProcessMessageOptions struct {
 	ImageHeight         int32  // Desired height for rendering (required for SVG, optional for raster images)
 	ShowThemeBackground bool
 	BackgroundColor     sdl.Color
-	ShowProgressBar     bool
-	Progress            *atomic.Float64
+	// BackgroundImageBytes, when set, is drawn across the whole window
+	// behind the message, bar and footer, in place of BackgroundColor
+	// (PNG, JPEG or SVG). Image, by contrast, is laid out with them.
+	BackgroundImageBytes []byte
+	ShowProgressBar      bool
+	Progress             *atomic.Float64
 	// Message, when set and not empty, replaces the message argument and is
 	// read every frame, so the text can follow the work ("Importing 2 of 5").
 	Message         *atomic.String
