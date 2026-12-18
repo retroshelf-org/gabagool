@@ -55,7 +55,7 @@ func NewOptionsListScreen(title string, settings OptionListSettings, items []Ite
 		confirm:     constants.VirtualButtonStart,
 		picker:      -1,
 		colorPicker: NewHexColorPicker(nil),
-		background:  &windowBackground{},
+		background:  &windowBackground{color: settings.BackgroundColor},
 		now:         time.Now,
 		keyboard:    openKeyboard,
 		list:        List,
@@ -398,6 +398,7 @@ func (s *OptionsListScreen) showListPicker() {
 	opts := DefaultListOptions(item.Item.Text, menuItems)
 	opts.SelectedIndex = item.SelectedOption
 	opts.UseSmallTitle = true
+	opts.BackgroundColor = s.settings.BackgroundColor
 	opts.FooterHelpItems = []FooterHelpItem{
 		{ButtonName: "B", HelpText: "Back"},
 		{ButtonName: "A", HelpText: "Select"},

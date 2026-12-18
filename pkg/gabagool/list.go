@@ -19,6 +19,8 @@ type ListOptions struct {
 
 	ShowImages bool // Display item images on the right side
 
+	BackgroundColor sdl.Color // Screen background when neither the focused item nor the theme draws one
+
 	InitialMultiSelectMode bool // Start in multi-select mode
 	DisableBackButton      bool // Prevent B button from closing the list
 

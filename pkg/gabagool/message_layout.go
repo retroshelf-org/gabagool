@@ -12,8 +12,11 @@ import (
 
 var errorColor = sdl.Color{R: 220, G: 80, B: 80, A: 255}
 
+// windowBackground draws the theme's background image, or color when the
+// theme has none and color is set.
 type windowBackground struct {
-	rect sdl.FRect
+	color sdl.Color
+	rect  sdl.FRect
 }
 
 func (b *windowBackground) Measure(c ui.Constraints) ui.Size { return ui.Size{} }
@@ -25,6 +28,10 @@ func (b *windowBackground) Update(dt time.Duration) {}
 func (b *windowBackground) Draw(d *ui.Drawer) {
 	if w := internal.GetWindow(); w != nil && w.Background != nil {
 		d.Copy(w.Background, nil, b.rect)
+		return
+	}
+	if b.color.A > 0 {
+		d.FillRect(b.rect, b.color)
 	}
 }
 

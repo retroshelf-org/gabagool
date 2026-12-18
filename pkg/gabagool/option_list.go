@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
+	"github.com/veandco/go-sdl2/sdl"
 )
 
 type OptionType int
@@ -50,6 +51,7 @@ type OptionListSettings struct {
 	ConfirmButton         constants.VirtualButton // Default: VirtualButtonStart
 	StatusBar             StatusBarOptions
 	ListPickerButton      constants.VirtualButton // Button to show a list picker for standard options
+	BackgroundColor       sdl.Color               // Screen background when the theme draws none
 }
 
 // ItemWithOptions represents a menu item with multiple choices.

@@ -379,6 +379,10 @@ func (b *listBackground) Draw(d *ui.Drawer) {
 	}
 	if w := internal.GetWindow(); w != nil && w.Background != nil {
 		d.Copy(w.Background, nil, b.rect)
+		return
+	}
+	if c := b.screen.Options.BackgroundColor; c.A > 0 {
+		d.FillRect(b.rect, c)
 	}
 }
 
