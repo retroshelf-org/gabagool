@@ -25,34 +25,44 @@ type SelectionScreen struct {
 	StatusBar *ui.StatusBar
 	Footer    *ui.Footer
 
-	message   string
-	options   []SelectionOption
-	carousel  *selectionCarousel
-	box       *selectionMessageBox
-	confirm   constants.VirtualButton
-	back      constants.VirtualButton
-	disabled  bool
-	gate      pressGate
-	now       func() time.Time
-	confirmed bool
+	message    string
+	options    []SelectionOption
+	settings   SelectionMessageSettings
+	carousel   *selectionCarousel
+	box        *selectionMessageBox
+	card       *selectionCard
+	title      *cardTitle
+	background *screenBackground
+	moved      int
+	confirm    constants.VirtualButton
+	back       constants.VirtualButton
+	disabled   bool
+	gate       pressGate
+	now        func() time.Time
+	confirmed  bool
 }
 
 func NewSelectionScreen(message string, options []SelectionOption, footerHelpItems []FooterHelpItem, settings SelectionMessageSettings) *SelectionScreen {
 	text := ui.NewText(message, internal.Fonts.LargeFont, internal.GetTheme().TextColor)
+	background := settings.BackgroundColor
+	background.A = 255
 	s := &SelectionScreen{
 		Message:   text,
 		StatusBar: &ui.StatusBar{Options: settings.StatusBar},
 		Footer: &ui.Footer{
 			Items:        footerHelpItems,
+			Background:   background,
 			CenterSingle: len(footerHelpItems) == 1,
 		},
-		message:  message,
-		options:  options,
-		carousel: newSelectionCarousel(options, settings.InitialSelection),
-		confirm:  constants.VirtualButtonA,
-		back:     constants.VirtualButtonB,
-		disabled: settings.DisableBackButton,
-		now:      time.Now,
+		message:    message,
+		options:    options,
+		settings:   settings,
+		background: &screenBackground{color: background},
+		carousel:   newSelectionCarousel(options, settings.InitialSelection),
+		confirm:    constants.VirtualButtonA,
+		back:       constants.VirtualButtonB,
+		disabled:   settings.DisableBackButton,
+		now:        time.Now,
 	}
 	if settings.ConfirmButton != constants.VirtualButtonUnassigned {
 		s.confirm = settings.ConfirmButton
@@ -64,6 +74,10 @@ func NewSelectionScreen(message string, options []SelectionOption, footerHelpIte
 		text.MaxWidth = min(float32(math.Floor(float64(0.75*float32(window.GetWidth())))), ui.T().TextMaxWidth)
 	}
 	s.box = &selectionMessageBox{screen: s}
+	if settings.Title != "" || len(settings.Lines) > 0 || settings.Buttons {
+		s.card = newSelectionCard(s, message, settings)
+		s.title = newCardTitle(settings.Title, settings.TitleNote)
+	}
 	s.syncMessage()
 	return s
 }
@@ -82,13 +96,22 @@ func (s *SelectionScreen) messageFor(i int) string {
 func (s *SelectionScreen) Root() ui.Component {
 	t := ui.T()
 	m := t.ScreenMargin
+	inset := ui.Insets{Top: m, Right: m, Bottom: m, Left: m}
+	if s.card != nil {
+		content := ui.Column(t.FooterGap,
+			ui.Row(t.SpaceM, ui.Grow(s.title), s.StatusBar),
+			ui.Grow(s.card),
+			s.Footer,
+		)
+		return ui.Layers(s.background, ui.Inset(inset, content))
+	}
 	group := ui.Column(t.SpaceXL, s.box, s.carousel)
 	content := ui.Column(t.FooterGap,
 		ui.Row(0, ui.Grow(spacer{}), s.StatusBar),
 		ui.Grow(centered(ui.Unbounded, group)),
 		s.Footer,
 	)
-	return ui.Inset(ui.Insets{Top: m, Right: m, Bottom: m, Left: m}, content)
+	return ui.Layers(s.background, ui.Inset(inset, content))
 }
 
 func (s *SelectionScreen) Tick(dt time.Duration) Outcome {
@@ -101,11 +124,24 @@ func (s *SelectionScreen) HandleInput(ev ui.Event) Outcome {
 	}
 	switch ev.Button {
 	case constants.VirtualButtonLeft:
-		s.carousel.move(-1)
-		s.syncMessage()
+		// Buttons side by side stop at the ends: left from the first stays on it.
+		if !s.settings.Buttons || s.carousel.selected > 0 {
+			s.carousel.move(-1)
+			s.syncMessage()
+		}
 	case constants.VirtualButtonRight:
-		s.carousel.move(1)
-		s.syncMessage()
+		if !s.settings.Buttons || s.carousel.selected < len(s.options)-1 {
+			s.carousel.move(1)
+			s.syncMessage()
+		}
+	case constants.VirtualButtonUp, constants.VirtualButtonDown:
+		if s.settings.Vertical && len(s.options) > 0 {
+			s.moved = 1
+			if ev.Button == constants.VirtualButtonUp {
+				s.moved = -1
+			}
+			return Outcome{Done: true}
+		}
 	case s.confirm, constants.VirtualButtonStart:
 		if len(s.options) == 0 {
 			return Outcome{}
@@ -121,11 +157,11 @@ func (s *SelectionScreen) HandleInput(ev ui.Event) Outcome {
 }
 
 func (s *SelectionScreen) Result() (*SelectionMessageResult, error) {
-	if !s.confirmed || len(s.options) == 0 {
+	if (!s.confirmed && s.moved == 0) || len(s.options) == 0 {
 		return nil, ErrCancelled
 	}
 	i := s.carousel.selected
-	return &SelectionMessageResult{SelectedIndex: i, SelectedValue: s.options[i].Value}, nil
+	return &SelectionMessageResult{SelectedIndex: i, SelectedValue: s.options[i].Value, Moved: s.moved}, nil
 }
 
 func (s *SelectionScreen) finish(err error) (*SelectionMessageResult, error) {
