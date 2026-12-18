@@ -623,7 +623,7 @@ func TestScrolledPillAndFocusedTextUseWholePixels(t *testing.T) {
 		t.Fatalf("pill %v row %v want %v", pill.Y, l.rowTop(sel), want)
 	}
 	_, h := sizeText(l.Font, l.State.RowText(sel))
-	text := l.rowTextRect(l.rect.X+T().TextPaddingX, l.rowTop(sel), 0, int32(h))
+	text := l.rowTextRect(MenuItem{}, l.rect.X+T().TextPaddingX, l.rowTop(sel), 0, int32(h))
 	if !wholeRect(text) || text.Y != pill.Y+float32(math.Round(float64((pill.H-h)/2))) {
 		t.Fatalf("text %+v pill %+v", text, pill)
 	}

@@ -16,6 +16,7 @@ const listFitCacheLimit = 256
 type List struct {
 	State           *ListState
 	Font            *ttf.Font
+	SecondaryFont   *ttf.Font // A row's Detail and Subtitle; Font when nil
 	ItemSpacing     float32
 	InputDelay      time.Duration
 	EmptyMessage    string
@@ -42,15 +43,15 @@ type List struct {
 	marqueeT  string
 	marqueeW  float32
 
-	fit     map[string]string
-	fitW    float32
-	fitFont *ttf.Font
+	fit    fitCache
+	subFit fitCache
 }
 
 func NewList(state *ListState, font *ttf.Font) *List {
 	return &List{
 		State:           state,
 		Font:            font,
+		SecondaryFont:   internal.Fonts.TinyFont,
 		InputDelay:      constants.DefaultInputDelay,
 		EmptyColor:      sdl.Color{R: 255, G: 255, B: 255, A: 255},
 		Scroll:          true,
@@ -64,14 +65,67 @@ func (l *List) OnSelect(fn func(i int, item *MenuItem)) {
 }
 
 func (l *List) RowPitch() float32 {
-	return T().RowHeight + px(l.ItemSpacing)
+	return l.rowHeight() + px(l.ItemSpacing)
+}
+
+// subtitled is whether any row has a second line, which makes every row
+// taller so the rows stay even.
+func (l *List) subtitled() bool {
+	for i := range l.State.Items {
+		if l.State.Items[i].Subtitle != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *List) secondaryFont() *ttf.Font {
+	if l.SecondaryFont != nil {
+		return l.SecondaryFont
+	}
+	return l.Font
+}
+
+func (l *List) subtitleHeight() float32 {
+	if f := l.secondaryFont(); f != nil {
+		return float32(f.Height())
+	}
+	return 0
+}
+
+// rowHeight is a row's height: a pill, taller by a line when rows have
+// second lines.
+func (l *List) rowHeight() float32 {
+	if l.subtitled() {
+		return T().RowHeight + l.subtitleHeight()
+	}
+	return T().RowHeight
+}
+
+// lineHeight is the height of a subtitled row's first line, which its
+// text and detail are centred on.
+func (l *List) lineHeight() float32 {
+	return T().RowHeight
+}
+
+// fullWidth is whether a row's pill spans the list: a row with more than
+// its name reads across the screen.
+func (l *List) fullWidth(item MenuItem) bool {
+	return item.Detail != "" || l.subtitled()
+}
+
+func (l *List) pillRadius() float32 {
+	if l.subtitled() {
+		return px(T().PillRadius * 2 / 3)
+	}
+	return T().PillRadius
 }
 
 func (l *List) pillRect() sdl.FRect {
 	if len(l.State.Items) == 0 {
 		return sdl.FRect{}
 	}
-	return sdl.FRect{X: l.rect.X, Y: l.rect.Y + px(l.pillY) - l.drawOffset(), W: px(l.pillW), H: T().RowHeight}
+	return sdl.FRect{X: l.rect.X, Y: l.rect.Y + px(l.pillY) - l.drawOffset(), W: px(l.pillW), H: l.rowHeight()}
 }
 
 func (l *List) scrollOffset() float32 {
@@ -90,8 +144,15 @@ func (l *List) rowTop(i int) float32 {
 	return l.rect.Y + float32(i)*l.RowPitch() - l.drawOffset()
 }
 
-func (l *List) rowTextRect(x, top float32, w, h int32) sdl.FRect {
-	return sdl.FRect{X: px(x), Y: top + px((T().RowHeight-float32(h))/2), W: float32(w), H: float32(h)}
+// rowTextRect places text on a row: centred in it, or on the first line
+// of a row with a second line, nudged down over it.
+func (l *List) rowTextRect(item MenuItem, x, top float32, w, h int32) sdl.FRect {
+	lineH := l.rowHeight()
+	if item.Subtitle != "" {
+		lineH = l.lineHeight()
+		top += px(T().SpaceXS)
+	}
+	return sdl.FRect{X: px(x), Y: top + px((lineH-float32(h))/2), W: float32(w), H: float32(h)}
 }
 
 func (l *List) maxPillW() float32 {
@@ -194,6 +255,9 @@ func (l *List) Update(dt time.Duration) {
 	text := s.RowText(s.Selected)
 	textW, _ := sizeText(l.Font, text)
 	targetW := min(l.maxPillW(), textW+2*t.PillPaddingX)
+	if l.fullWidth(s.Items[s.Selected]) {
+		targetW = l.maxPillW()
+	}
 
 	snap := l.snapNext || row < 0 || row >= s.PageSize
 	if s.jumpSeq != l.seenJump {
@@ -215,7 +279,7 @@ func (l *List) Update(dt time.Duration) {
 		if hop {
 			l.offset, l.pillY = targetOffset, targetY
 		}
-		if targetY < l.offset || targetY+t.RowHeight > l.offset+l.rect.H {
+		if targetY < l.offset || targetY+l.rowHeight() > l.offset+l.rect.H {
 			l.pillY = targetY
 		}
 	}
@@ -243,19 +307,31 @@ func (l *List) focusedText(text string, boxW float32) (string, bool) {
 }
 
 func (l *List) fitText(text string, w float32) string {
-	if l.fit == nil || l.fitW != w || l.fitFont != l.Font || len(l.fit) > listFitCacheLimit {
-		l.fit = make(map[string]string)
-		l.fitW = w
-		l.fitFont = l.Font
+	return l.fit.get(l.Font, text, w)
+}
+
+// fitCache keeps texts cut to a width in a font, so rows aren't measured
+// again every frame.
+type fitCache struct {
+	m    map[string]string
+	w    float32
+	font *ttf.Font
+}
+
+func (c *fitCache) get(font *ttf.Font, text string, w float32) string {
+	if c.m == nil || c.w != w || c.font != font || len(c.m) > listFitCacheLimit {
+		c.m = make(map[string]string)
+		c.w = w
+		c.font = font
 	}
-	if s, ok := l.fit[text]; ok {
+	if s, ok := c.m[text]; ok {
 		return s
 	}
 	s := internal.Ellipsize(text, int32(w), func(s string) int32 {
-		tw, _ := sizeText(l.Font, s)
+		tw, _ := sizeText(font, s)
 		return int32(tw)
 	})
-	l.fit[text] = s
+	c.m[text] = s
 	return s
 }
 
@@ -284,37 +360,84 @@ func (l *List) drawRows(d *Drawer) {
 	pitch := l.RowPitch()
 
 	if pill := l.pillRect(); pill.W > 0 {
-		fillRounded(d, pill, t.PillRadius, theme.HighlightColor)
+		fillRounded(d, pill, l.pillRadius(), theme.HighlightColor)
 	}
 
 	textX := l.rect.X + t.TextPaddingX
-	textW := l.maxTextW()
 	bottom := l.rect.Y + l.rect.H
 	for i := max(0, int(math.Floor(float64(l.drawOffset()/pitch)))); i < len(s.Items); i++ {
 		y := l.rowTop(i)
 		if y >= bottom {
 			break
 		}
+		item := s.Items[i]
+		focused := i == s.Selected
+		textW := l.maxTextW()
+		if item.Detail != "" {
+			textW -= l.drawDetail(d, renderer, item, focused, y)
+		}
+		if item.Subtitle != "" {
+			l.drawSubtitle(d, renderer, item.Subtitle, focused, textX, y)
+		}
 		text := s.RowText(i)
-		if i == s.Selected {
-			l.drawFocused(d, renderer, text, theme.HighlightedTextColor, textX, y, textW)
+		if focused {
+			l.drawFocused(d, renderer, item, text, theme.HighlightedTextColor, textX, y, textW)
 			continue
 		}
 		tex, w, h := internal.RenderTextCached(renderer, l.Font, l.fitText(text, textW), theme.TextColor)
 		if tex == nil {
 			continue
 		}
-		d.Copy(tex, nil, l.rowTextRect(textX, y, w, h))
+		d.Copy(tex, nil, l.rowTextRect(item, textX, y, w, h))
 	}
 }
 
-func (l *List) drawFocused(d *Drawer, renderer *sdl.Renderer, text string, color sdl.Color, x, y, boxW float32) {
-	rowH := T().RowHeight
+// secondaryColor is a row's detail and second line: the theme's text
+// colour, muted, or the highlighted text's colour, softened, on the pill.
+func secondaryColor(focused bool) sdl.Color {
+	if focused {
+		c := internal.GetTheme().HighlightedTextColor
+		c.A = 170
+		return c
+	}
+	c := internal.GetTheme().TextColor
+	c.A = 150
+	return c
+}
+
+// drawDetail draws a row's detail at the right edge of the widest pill,
+// centred on its first line, and returns the width it takes from the
+// row's text.
+func (l *List) drawDetail(d *Drawer, renderer *sdl.Renderer, item MenuItem, focused bool, top float32) float32 {
+	tex, w, h := internal.RenderTextCached(renderer, l.secondaryFont(), item.Detail, secondaryColor(focused))
+	if tex == nil {
+		return 0
+	}
+	pad := T().TextPaddingX
+	r := l.rowTextRect(item, l.rect.X+l.maxPillW()-pad-float32(w), top, w, h)
+	d.Copy(tex, nil, r)
+	return float32(w) + pad
+}
+
+// drawSubtitle draws a row's second line under its first, cut to fit.
+func (l *List) drawSubtitle(d *Drawer, renderer *sdl.Renderer, subtitle string, focused bool, x, top float32) {
+	font := l.secondaryFont()
+	text := l.subFit.get(font, subtitle, l.maxTextW())
+	tex, w, h := internal.RenderTextCached(renderer, font, text, secondaryColor(focused))
+	if tex == nil {
+		return
+	}
+	y := top + px(l.lineHeight()-T().SpaceS)
+	d.Copy(tex, nil, sdl.FRect{X: px(x), Y: y, W: float32(w), H: float32(h)})
+}
+
+func (l *List) drawFocused(d *Drawer, renderer *sdl.Renderer, item MenuItem, text string, color sdl.Color, x, y, boxW float32) {
+	rowH := l.rowHeight()
 	shown, scrolling := l.focusedText(text, boxW)
 	if !scrolling {
 		tex, w, h := internal.RenderTextCached(renderer, l.Font, shown, color)
 		if tex != nil {
-			d.Copy(tex, nil, l.rowTextRect(x, y, w, h))
+			d.Copy(tex, nil, l.rowTextRect(item, x, y, w, h))
 		}
 		return
 	}
@@ -323,7 +446,7 @@ func (l *List) drawFocused(d *Drawer, renderer *sdl.Renderer, text string, color
 		return
 	}
 	d.PushClip(sdl.FRect{X: x, Y: y, W: boxW, H: rowH})
-	d.Copy(tex, nil, l.rowTextRect(x-px(l.marquee.Offset()), y, w, h))
+	d.Copy(tex, nil, l.rowTextRect(item, x-px(l.marquee.Offset()), y, w, h))
 	d.PopClip()
 }
 
